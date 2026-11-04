@@ -1,0 +1,163 @@
+# Tennis Tracker: private offline-first cloud app
+
+The original scoring UI is preserved in [TennisTracker582-4.html](./TennisTracker582-4.html).
+The app adds a durable IndexedDB workspace, complete-backup preview/import, Supabase
+email/password sign-in, incremental record sync, conflict detection, and a PWA shell.
+No custom compute service, paid dependency, frontend framework, or build step is required.
+
+## 1. Create your Supabase project
+
+You own the project and hosting; the coach signs in with a separate app account.
+
+1. Create a Supabase project.
+2. Run [supabase/schema.sql](./supabase/schema.sql) in its SQL editor.
+3. In Authentication settings, **disable public sign-ups**. Create a confirmed
+   email/password user for the coach in Authentication > Users. Do not share your
+   Supabase dashboard credentials with the coach.
+4. Approve the coach's **Auth user UUID** in the SQL editor:
+
+   ```sql
+   insert into public.tracker_allowed_users(user_id)
+   values ('REPLACE-WITH-COACH-AUTH-USER-UUID');
+   ```
+
+5. In [config.js](./config.js), set `supabaseUrl` to the project HTTPS origin and
+   `supabaseKey` to the **publishable key** (or legacy **anon** key).
+   These keys are intentionally public. **Never use a secret/service-role key,
+   database password, or personal access token.** Secrets do not belong in this app.
+6. If needed, use Supabase's administrative user controls to reset the coach's
+   password. Self-service sign-up/password-reset screens are not part of V1.
+
+Only approved accounts can use the RPCs. The browser has no direct table access.
+Every query is scoped to the signed-in user's UUID, not to an owner ID supplied
+by the client. A second approved coach gets a separate, empty workspace.
+Sharing individual player records between accounts is a future feature.
+
+## 2. Run locally
+
+Node is needed only for development/tests, not production:
+
+```powershell
+npm install
+npm test
+npm start
+```
+
+Open `http://127.0.0.1:4173`. Without Supabase configuration, local scoring,
+backup import, and export still work. For a phone, use the HTTPS deployed site;
+a plain HTTP LAN IP does not support service workers and Web Locks.
+
+## 3. Deploy the public app
+
+GitHub Pages works, including the existing `/tennis-tracker-beta/` subdirectory.
+All application paths are relative. Publish these public assets together:
+
+- `index.html`, `TennisTracker582-4.html`
+- `cloud.js`, `cloud-core.js`, `cloud.css`, `config.js`
+- `sw.js`, `manifest.webmanifest`, `icons/icon-192.png`, `icons/icon-512.png`
+- `.nojekyll` when publishing through GitHub Pages
+
+**Never upload the coach's JSON backup to GitHub Pages or a public repository.**
+The backup is private migration input, not a deployable asset. The local server
+does not serve JSON backups, and `.gitignore` excludes the existing backup naming
+pattern. Avoid uploading the entire folder through GitHub's web UI.
+
+There is no production build step. Icons are included; regenerate them with
+`npm run icons` if changing their generator.
+
+The old practice of downloading a single HTML attachment from ChatGPT is no
+longer the installation method. Open the hosted app and install it from Chrome's
+menu (or Add to Home Screen on iPhone). Direct `file:` opening retains the
+legacy local-only app, without cloud/PWA support.
+
+## 4. Safely migrate the old phone
+
+1. On the old phone, use Settings > Data > Export complete backup. Copy it to
+   a computer and a second safe location. Do not clear the old phone.
+2. In the **hosted app**, open the floating **Cloud & backup** button.
+3. **Before linking a cloud workspace**, select the backup. Review all collection
+   counts and the point count. Choose Restore and verify. A recovery JSON of the
+   previous device workspace downloads before replacement. Confirm it downloaded.
+4. Import validates IDs, duplicates, version compatibility, all collection
+   counts, and point counts. It reads the saved IndexedDB workspace back and
+   compares every imported record. Future-version and embedded-media backups
+   are rejected without replacing the existing workspace.
+5. Sign in as the coach. Check that the cloud workspace is empty, then choose
+   **Upload this device and verify cloud copy**. This uploads all collections,
+   not only matches, preserving IDs and ordering. The upload is atomic.
+6. Wait for cloud verification. Independently open **Verify cloud copy** after
+   later syncs whenever desired.
+7. On the new phone, open the hosted app, sign in with the **same coach account**,
+   and choose **Download cloud to this device**. It verifies the local restore.
+8. Inspect old match scores, notes, training, lessons, and attendance. Keep the
+   old phone and external backup until satisfied.
+9. Install the app. In Cloud & backup, check that the offline shell is installed
+   and request persistent device storage. Turn off internet, log a test change,
+   reload, then reconnect and confirm it synchronizes.
+
+The supplied migration file has 48 players, 33 matches, and 3,608 logged points.
+Do not treat these historical counts as permanent limits.
+
+Import into an already-populated linked cloud workspace is intentionally blocked:
+it is not a destructive cloud restore/merge tool. Repeated sync after a failed
+request is safe: IDs are stable and revisions prevent duplicates/overwrites.
+
+## Storage, synchronization, and limitations
+
+- **Offline first:** scoring saves to IndexedDB independently of cloud requests.
+  The legacy localStorage/device snapshots remain for compatibility, but the
+  cloud-enabled app restores its authoritative IndexedDB workspace at startup.
+  A visible error replaces any false "saved" claim when a managed write fails.
+- **Sync:** changed records are queued locally and sent shortly after edits,
+  on reconnection, on return to the foreground, and on a visible-page 60-second
+  check. Only incremental cloud changes download. The app must be open to sync;
+  background syncing while Android closes the app is not promised.
+- **Concurrency:** one tab may write a device workspace at a time (Web Locks).
+  Cloud writes compare an owner-scoped revision under a database transaction lock.
+  Non-overlapping changes merge; conflicting edits/deletions are not overwritten.
+  Choose device or cloud versions of conflicting records after exporting a
+  recovery copy. Resolution applies to all listed conflicts; use the recovery
+  file if manual record-by-record reconciliation is necessary.
+- **Active work:** incoming cloud changes are deferred while scoring or editing.
+  Finish editing, return Home, then Sync now. This deliberately prefers data
+  safety over live multi-device editing. Complete live points on one device.
+- **Device-only media:** actual video/photo/audio and uploaded worksheet blobs
+  stay in the original app's local library. Only descriptions, links, notes,
+  and transcripts sync. JSON export does **not** contain those files. Preserve
+  important originals separately, especially when changing phones.
+- **Local-only drafts:** partial live-point UI drafts stay on the originating
+  device. Completed point logs, match scores, and saved notes sync.
+- **Resetting data:** Settings > Clear all app data resets the workspace. On a
+  linked device, those deletions also synchronize to the cloud. Export a backup
+  first; this is not a way to log out or prepare a second phone.
+- **Accounts:** disconnect clears stored session tokens but keeps offline data
+  and pending changes, bound to the same account/project. It does not erase
+  private data on the phone or revoke every server session. Use a device lock.
+  For a different account/project on the same computer, use another browser
+  profile. Student/Parent profiles in the original UI are **previews only**.
+- **Free tier:** Supabase Free can pause for inactivity, has storage/traffic
+  quotas, and does not include automatic database backups. Check current
+  [pricing](https://supabase.com/pricing), keep external JSON backups, and
+  monitor the dashboard. No "free forever" or unlimited-storage guarantee.
+- **Batch limits:** initial sync supports up to 5,000 changed records and a
+  50 MiB JSON request; import is capped at 50 MiB. Raising these limits or adding
+  large-scale batching needs coordinated client/server work.
+- **Privacy:** tokens are in local IndexedDB, excluded from exports and service
+  worker caches. The cache holds only public app assets, never API responses.
+
+## Updating the application
+
+Deploy all changed public assets together and **bump `VERSION` in `sw.js`** for
+every release, including changes to `config.js`. A new worker precaches the
+whole shell before it can activate. Close/reopen Cloud & backup to find
+**Install downloaded app update**. It flushes device saves before activation and
+reload. Unsynced records survive updates in IndexedDB. Do not remove browser
+storage or change deployment origin/path as an update mechanism.
+
+## Validation
+
+`npm test` covers lossless record conversion, IDs/order, tombstones, conflicts,
+retry idempotency, text-only upload validation, public-key checks, and executes
+the actual Supabase SQL in local PostgreSQL (PGlite) with simulated Auth roles.
+Real Supabase credentials are not required for these tests. A production
+Supabase smoke test and the two-phone offline test remain required after setup.

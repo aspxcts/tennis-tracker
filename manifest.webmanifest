@@ -1,0 +1,15 @@
+{
+  "id": "./",
+  "name": "Tennis Stat Tracker",
+  "short_name": "Tennis Tracker",
+  "description": "Offline tennis scoring with private cloud backup and sync.",
+  "start_url": "./TennisTracker582-4.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#edf1ee",
+  "theme_color": "#0b8f3c",
+  "icons": [
+    { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

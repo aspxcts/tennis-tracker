@@ -1,0 +1,31 @@
+#cloud-badge {
+  position: fixed; right: 12px; bottom: calc(78px + env(safe-area-inset-bottom));
+  z-index: 90; max-width: min(270px, 85vw); border: 1px solid #17693e;
+  border-radius: 20px; padding: 8px 12px; background: #e8f7ed; color: #14532d;
+  font: 600 12px system-ui, sans-serif; box-shadow: 0 2px 8px #0002; cursor: pointer;
+}
+#cloud-badge[data-error="true"] { background: #fff0ed; color: #8d2015; border-color: #b63827; }
+#cloud-panel {
+  width: min(620px, calc(100vw - 28px)); max-height: 85dvh; padding: 20px;
+  border: 1px solid #bdd6c5; border-radius: 16px; color: #173a28; background: #fff;
+  font: 15px/1.5 system-ui, sans-serif; box-sizing: border-box; overflow: auto;
+}
+#cloud-panel::backdrop { background: #001b1399; }
+#cloud-panel header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#cloud-panel h2, #cloud-panel h3 { margin: 0 0 10px; }
+#cloud-panel section { margin-top: 20px; padding-top: 16px; border-top: 1px solid #d5e5da; }
+#cloud-panel button, #cloud-panel .cloud-file {
+  display: inline-block; font: inherit; margin: 5px 5px 5px 0; padding: 9px 12px;
+  border: 1px solid #b8d2c1; border-radius: 8px; background: #edf7f0; color: #14532d; cursor: pointer;
+}
+#cloud-panel button:disabled { opacity: .5; cursor: not-allowed; }
+#cloud-panel label { display: block; margin-top: 10px; }
+#cloud-panel input { display: block; max-width: 100%; padding: 10px; font: inherit; box-sizing: border-box; }
+#cloud-panel input:not([type="file"]) { width: 100%; border: 1px solid #b8d2c1; border-radius: 6px; }
+#cloud-panel .cloud-note { font-size: 13px; color: #465e50; }
+#cloud-panel .cloud-preview { background: #f0f8f3; padding: 12px; margin-top: 12px; border-radius: 8px; }
+#cloud-panel .cloud-conflicts { border-color: #c65e39; overflow-wrap: anywhere; }
+#cloud-panel #cloud-message { color: #8d2015; font-weight: 600; }
+#cloud-panel #cloud-status { font-weight: 700; }
+#cloud-panel [hidden] { display: none; }
+@media print { #cloud-badge, #cloud-panel { display: none !important; } }
