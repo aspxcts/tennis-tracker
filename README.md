@@ -5,6 +5,9 @@ The app adds a durable IndexedDB workspace, complete-backup preview/import, Supa
 email/password sign-in, incremental record sync, conflict detection, and a PWA shell.
 No custom compute service, paid dependency, frontend framework, or build step is required.
 
+Live app: [Open Tennis Tracker](https://aspxcts.github.io/tennis-tracker/).
+Source repository: [aspxcts/tennis-tracker](https://github.com/aspxcts/tennis-tracker).
+
 ## 1. Create your Supabase project
 
 You own the project and hosting; the coach signs in with a separate app account.
