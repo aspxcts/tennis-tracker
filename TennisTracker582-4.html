@@ -1,13 +1,11 @@
 <!doctype html>
 <html lang="en">
 <head>
+  <meta name="tt-build" content="1" />
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#0b8f3c" />
   <meta name="description" content="Mobile-first tennis match scoring and statistics tracker." />
-  <link rel="manifest" href="./manifest.webmanifest" />
-  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-  <link rel="stylesheet" href="./cloud.css" />
       <style>
 :root {
   --green: #0b8f3c;
@@ -6510,6 +6508,10 @@ button.leaderboard-card:hover, button.leaderboard-card:focus-visible { border-co
 .drill-end-button { border:0; background:transparent; color:#347358; font-size:.7rem; font-weight:800; text-decoration:underline; justify-self:end; cursor:pointer; padding:5px 2px; }
 </style>
 
+  <!-- TT-CLOUD:head -->
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <link rel="stylesheet" href="./cloud.css" />
 </head>
 <body>
   <div id="appShell" class="app-shell" inert>
@@ -6771,7 +6773,7 @@ button.leaderboard-card:hover, button.leaderboard-card:focus-visible { border-co
     accountPreviewPlayerId: ""
   };
 
-  let cloudTransition = false;
+  let cloudTransition = false; // TT-CLOUD:transition
   let store;
   try {
     store = loadStore();
@@ -7265,7 +7267,7 @@ button.leaderboard-card:hover, button.leaderboard-card:focus-visible { border-co
     if (wrote) removeRedundantStorageCopies(true);
     // IndexedDB is the backup layer; do not store a second full JSON copy in localStorage.
     mirrorDeviceSnapshot("store", serialized);
-    window.tennisCloud?.save(serialized);
+    window.tennisCloud?.save(serialized); // TT-CLOUD:save
     if (!wrote) console.warn("Tennis Tracker primary browser storage write failed; IndexedDB backup was attempted.");
     return wrote;
   }
@@ -7344,7 +7346,7 @@ button.leaderboard-card:hover, button.leaderboard-card:focus-visible { border-co
   }
 
   function persistEverythingOnDevice() {
-    if (cloudTransition) return;
+    if (cloudTransition) return; // TT-CLOUD:guard
     if (state.currentMatch?.status === "live") {
       const storedVersion = getMatch(state.currentMatch.id);
       if (storedVersion?.status === "completed") {
@@ -7454,7 +7456,7 @@ button.leaderboard-card:hover, button.leaderboard-card:focus-visible { border-co
       primarySaved = persistStore();
     }
     persistAppDraft();
-    if (window.tennisCloud) return window.tennisCloud.verifyCompleted(match.id);
+    if (window.tennisCloud) return window.tennisCloud.verifyCompleted(match.id); // TT-CLOUD:verify
     return !!(primarySaved && verifyPrimaryStoreMatchStatus(match.id, "completed")) || guardSaved;
   }
 
@@ -29264,7 +29266,7 @@ const BROOKHAVEN_MANUAL_PAGES = ["data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQA
         </section>
         <section class="card card-pad">
           <div class="section-title-row"><h2 class="section-title">About this build</h2></div>
-          <div class="small subtle"><strong>Cloud-enabled offline build.</strong> Match scoring stays available offline. Use the Cloud &amp; backup button to import a complete backup, sign in, and synchronize stats and notes. Videos, photos, audio, and uploaded files are saved only on this device and are not backed up or transferred. Student/Parent profiles are local previews, not cloud permissions.</div>
+          <div class="small subtle"><strong>Version v497.</strong> Mobile-first offline web app with Basic, Standard, and Advanced tracking. Training priority wheels connect the 4-Step and 5-Step assessments to the complete populated match-stat set, point-level tracking, coach/match notes, saved assessments and physical testing records. Match data stays on this device unless you export it. Live internet broadcasting and cloud synchronization require a future server-backed version.</div>
           <button id="installAppButton" class="btn btn-green full-width" data-action="install-app" style="margin-top:12px;${state.deferredInstallPrompt ? "" : "display:none"}">Install on this device</button>
         </section>
       </div>`;
@@ -32727,7 +32729,7 @@ ${transcript}` : transcript;
   }
 
   function importBackup(file) {
-    if (window.tennisCloud) {
+    if (window.tennisCloud) { // TT-CLOUD:import
       void window.tennisCloud.importFile(file);
       return;
     }
@@ -32748,7 +32750,7 @@ ${transcript}` : transcript;
   }
 
   function clearAllData() {
-    const warning = window.tennisCloud
+    const warning = window.tennisCloud // TT-CLOUD:reset-warning
       ? "Reset all players, matches, and settings on this device? If linked, deletions will also sync to the cloud. Export a complete backup first. This cannot be undone."
       : "Delete all players, matches, and settings from this device? This cannot be undone.";
     if (!confirm(warning)) return;
@@ -34597,6 +34599,7 @@ ${transcript}` : transcript;
     // IndexedDB snapshot on startup; backups are still written, but cannot overwrite
     // the main local copy during refresh.
     applyCompletedMatchGuards();
+    // TT-CLOUD:connect begin
     if (location.protocol !== "file:") {
       const cloud = await import("./cloud.js");
       await cloud.connect({
@@ -34625,10 +34628,11 @@ ${transcript}` : transcript;
         });
       }
     }
+    // TT-CLOUD:connect end
     const startupSaved = persistStore();
     if (startupSaved) removeRedundantStorageCopies(true);
     render();
-    $("appShell").inert = false;
+    $("appShell").inert = false; // TT-CLOUD:ready
   } catch (error) {
     console.error("Tennis Tracker startup render failed", error);
     const header = document.getElementById("appHeader");
@@ -34636,14 +34640,14 @@ ${transcript}` : transcript;
     const nav = document.getElementById("bottomNav");
     if (header) header.innerHTML = `<div class="header-actions"></div><div class="header-title-wrap"><h1 class="header-title">Tennis Stat Tracker</h1></div><div class="header-actions"></div>`;
     if (main) main.innerHTML = `<div class="screen-stack"><section class="card card-pad"><h2 class="section-title">App recovery</h2><p class="subtle">${escapeHtml(error.message || "The app could not open its saved workspace.")}</p><p>Your existing device database has not been replaced with a fresh workspace. Resolve the error before continuing.</p><button class="btn btn-primary" type="button" onclick="location.reload()">Reload app</button><button id="recoveryExport" class="btn btn-secondary" type="button">Export currently loaded data</button></section></div>`;
-    $("recoveryExport")?.addEventListener("click", exportAll);
+    $("recoveryExport")?.addEventListener("click", exportAll); // TT-CLOUD:recovery begin
     const cloudBadge = $("cloud-badge");
     if (cloudBadge) {
       cloudBadge.textContent = "Cloud unavailable: resolve the startup error";
       cloudBadge.disabled = true;
     }
     $("appShell").inert = false;
-    cloudTransition = true;
+    cloudTransition = true; // TT-CLOUD:recovery end
     if (nav) nav.className = "bottom-nav hidden";
   }
 })();

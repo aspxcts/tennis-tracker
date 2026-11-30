@@ -1,0 +1,110 @@
+name: Publish app update
+run-name: Publish ${{ inputs.request_id }}
+
+# Started by the request-publish Supabase function after the coach uploads a file in the app.
+# Nothing is committed unless the file re-integrates, parses, descends from the live app,
+# passes the browser gate and the full test suite.
+on:
+  workflow_dispatch:
+    inputs:
+      request_id:
+        description: Request id chosen by the app
+        required: true
+      source_url:
+        description: Signed link to the uploaded file (empty for a rollback)
+        required: false
+      restore_build:
+        description: Build number to restore instead of an upload
+        required: false
+      allow_unstamped:
+        description: Accept a file that does not say which build it came from
+        type: boolean
+        default: false
+      note:
+        description: What changed
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+
+      - name: Fetch the file
+        env:
+          SOURCE_URL: ${{ inputs.source_url }}
+          RESTORE_BUILD: ${{ inputs.restore_build }}
+        run: |
+          if ! node scripts/fetch-upload.js 2> failure.txt; then
+            echo "::error title=Not published::$(tr '\n' ' ' < failure.txt)"
+            exit 1
+          fi
+
+      - name: Prepare the build
+        id: prepare
+        env:
+          ALLOW_UNSTAMPED: ${{ inputs.allow_unstamped }}
+          RESTORE_BUILD: ${{ inputs.restore_build }}
+          NOTE: ${{ inputs.note }}
+        run: |
+          flags=()
+          if [ "$ALLOW_UNSTAMPED" = "true" ]; then flags+=(--allow-unstamped); fi
+          if [ -n "$RESTORE_BUILD" ]; then flags+=(--rollback); fi
+          if ! node scripts/prepare-build.js upload.html "${flags[@]}" --note "$NOTE" > prepared.json 2> failure.txt; then
+            echo "::error title=Not published::$(tr '\n' ' ' < failure.txt)"
+            exit 1
+          fi
+          echo "build=$(node -p "require('./prepared.json').build")" >> "$GITHUB_OUTPUT"
+
+      - name: Check the app in a browser
+        run: |
+          if ! node scripts/gate.js . > gate.txt 2>&1; then
+            echo "::error title=Not published::The app failed its automatic checks: $(grep '^FAIL' gate.txt | cut -c1-300 | tr '\n' ' ')"
+            exit 1
+          fi
+
+      - name: Run the test suite
+        run: npm test
+        env:
+          CI: "true"
+
+      - name: Commit and tag the build
+        id: commit
+        env:
+          BUILD: ${{ steps.prepare.outputs.build }}
+          NOTE: ${{ inputs.note }}
+        run: |
+          git config user.name "tennis-tracker publisher"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add TennisTracker582-4.html sw.js builds.json
+          git commit -m "Publish build $BUILD${NOTE:+: $NOTE}" -m "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
+          git tag "build-$BUILD"
+          git push origin HEAD:main "build-$BUILD"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: publish
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/deploy.yml
+    with:
+      ref: ${{ needs.publish.outputs.sha }}

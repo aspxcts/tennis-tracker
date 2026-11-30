@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b8f3c" />
+  <meta name="description" content="Mobile-first tennis match scoring and statistics tracker." />
+      <style>
+:root {
+<style>body { margin: 0; }</style>
+</head>
+<body>
+  <div id="appShell" class="app-shell">
+    <header id="appHeader" class="app-header"></header>
+    <main id="appMain" class="app-main"></main>
+    <nav id="bottomNav" class="bottom-nav" aria-label="Primary navigation"></nav>
+  </div>
+
+  <div id="modalRoot"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+(() => {
+  "use strict";
+
+  /* ... */
+  let store;
+  try {
+    store = loadStore();
+  } catch (error) {
+    store = {};
+  }
+
+  function persistStore() {
+    // IndexedDB is the backup layer; do not store a second full JSON copy in localStorage.
+    mirrorDeviceSnapshot("store", serialized);
+    if (!wrote) console.warn("Tennis Tracker primary browser storage write failed; IndexedDB backup was attempted.");
+    return wrote;
+  }
+
+  function persistEverythingOnDevice() {
+    if (state.currentMatch?.status === "live") {
+      const storedVersion = getMatch(state.currentMatch.id);
+    }
+  }
+
+  function persistCompletedMatchAuthoritatively(match) {
+    if (!match || match.status !== "completed") return false;
+    delete match.autosaveDraft;
+    match.updatedAt = nowIso();
+    // Store the in-memory terminal state first without relying on a stale live draft.
+    const index = store.matches.findIndex(item => item.id === match.id);
+    if (index >= 0) store.matches[index] = deepClone(match);
+    else store.matches.unshift(deepClone(match));
+    if (state.currentMatch?.id === match.id) state.currentMatch = deepClone(match);
+
+    const guardSaved = saveCompletedMatchGuard(match);
+    let primarySaved = persistStore();
+    if (!verifyPrimaryStoreMatchStatus(match.id, "completed")) {
+      // One final compact cleanup/retry. Do not tell the user it saved until the primary
+      // database can be read back as COMPLETED.
+      removeRedundantStorageCopies(true);
+      primarySaved = persistStore();
+    }
+    persistAppDraft();
+    return !!(primarySaved && verifyPrimaryStoreMatchStatus(match.id, "completed")) || guardSaved;
+  }
+
+  function playerById(id) {
+    return store.players.find((player) => player.id === id) || null;
+  }
+
+  function finishStoredLiveMatch(matchId, winner) {
+    const match = state.currentMatch;
+    const saved = persistCompletedMatchAuthoritatively(match);
+  }
+
+  function confirmEndDrill() {
+    const match = state.currentMatch;
+    const saved = persistCompletedMatchAuthoritatively(match);
+  }
+
+  function confirmFinish(winner) {
+    const match = state.currentMatch;
+    const saved = persistCompletedMatchAuthoritatively(match);
+  }
+
+  function renderTactical() {
+    return `<div>
+      <div class="tactical-manual-panel"><div class="tactical-tool-head"><strong>Manual Test Input</strong><span>Review previous tests and graphs, or start a new test.</span></div><div class="tactical-manual-choice-grid">
+    </div>`;
+  }
+
+  function renderTechnical() {
+    return `<div class="technical-sub-media">
+      <div class="technical-sub-media-head"><div><strong>Video + Coach Analysis</strong><small>${latest?`Latest video saved ${escapeHtml(latest.date||"")}`:"No video saved yet"}${latestAnalysis?` · Analysis saved ${escapeHtml(latestAnalysis.date||"")}`:""}</small></div></div>
+    </div>`;
+  }
+
+  function importBackup(file) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      store = normalizeStore(JSON.parse(reader.result));
+    };
+    reader.readAsText(file);
+  }
+
+  function clearAllData() {
+    if (!confirm("Delete all players, matches, and settings from this device? This cannot be undone.")) return;
+    store = defaultStore();
+    state.currentMatch = null;
+    state.viewedMatchId = null;
+    persistStore();
+    render();
+    showToast("All app data cleared.");
+  }
+
+  if ("serviceWorker" in navigator && location.protocol !== "file:") {
+    window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+  }
+
+  try {
+    // Apply small synchronous completion guards first. Do not auto-restore an older
+    // IndexedDB snapshot on startup; backups are still written, but cannot overwrite
+    // the main local copy during refresh.
+    applyCompletedMatchGuards();
+    const startupSaved = persistStore();
+    if (startupSaved) removeRedundantStorageCopies(true);
+    render();
+  } catch (error) {
+    console.error("Tennis Tracker startup render failed", error);
+    const header = document.getElementById("appHeader");
+    const main = document.getElementById("appMain");
+    const nav = document.getElementById("bottomNav");
+    if (header) header.innerHTML = `<div class="header-actions"></div><div class="header-title-wrap"><h1 class="header-title">Tennis Stat Tracker</h1></div><div class="header-actions"></div>`;
+    if (main) main.innerHTML = `<div class="screen-stack"><section class="card card-pad"><h2 class="section-title">App recovery</h2><p class="subtle">The app hit a startup error. Your browser may be blocking local storage for downloaded files.</p><button class="btn btn-primary" type="button" onclick="location.reload()">Reload app</button></section></div>`;
+    if (nav) nav.className = "bottom-nav hidden";
+  }
+})();
+
+</script>
+<!-- TennisTracker v479: technical subgroup video/camera/upload/voice-analysis integration -->
+</body>
+</html>

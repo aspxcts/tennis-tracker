@@ -7,6 +7,13 @@
 }
 #cloud-notice[hidden] { display: none; }
 #cloud-notice[data-tone="error"] { background: #fff0ed; color: #8d2015; border-color: #b63827; }
+#cloud-notice[data-kind="update"] { background: #e8f3ff; color: #0b3d75; border-color: #1c6dd0; }
+#cloud-panel #cloud-snapshots button { display: block; }
+#cloud-updates .cloud-steps { padding-left: 20px; }
+#cloud-updates li { margin-bottom: 10px; }
+#cloud-updates [data-tone="ok"] { color: #14532d; font-weight: 600; }
+#cloud-updates [data-tone="bad"] { color: #8d2015; }
+#cloud-updates [data-upd="report"], #cloud-updates [data-upd="progress"] { margin: 8px 0; overflow-wrap: anywhere; }
 #cloud-notice button { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 #cloud-badge { padding: 8px 6px 8px 12px; text-align: left; }
 #cloud-dismiss { padding: 8px 14px 8px 8px; font-size: 18px; line-height: 1; }

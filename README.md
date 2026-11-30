@@ -153,21 +153,73 @@ request is safe: IDs are stable and revisions prevent duplicates/overwrites.
 
 ## Updating the application
 
-Deploy all changed public assets together and **bump `VERSION` in `sw.js`** for
-every release, including changes to `config.js`. A new worker precaches the
-whole shell before it can activate. Open Settings > Data > Cloud & backup to find
-**Install downloaded app update**. It flushes device saves before activation and
-reload. Unsynced records survive updates in IndexedDB. Do not remove browser
-storage or change deployment origin/path as an update mechanism.
+Changes normally come from ChatGPT and are published from inside the app; see
+[COACH-GUIDE.md](./COACH-GUIDE.md) for the coach's view and the next section for setup.
+An installed phone is offered "New app version ready: tap to install". The service
+worker version is derived from a hash of the public files by the publish step, so
+**never edit `VERSION` in `sw.js` by hand** when publishing that way. A new worker
+precaches the whole shell before it can activate, flushes device saves, and
+reloads. Unsynced records survive updates in IndexedDB. Before a new build first
+touches the data, the device keeps a copy (the last 3) under Cloud & backup >
+Safety copies, because the cloud keeps no history. Do not remove browser storage
+or change deployment origin/path as an update mechanism.
+
+If you change files yourself (outside the pipeline), run the same steps locally:
+`node scripts/integrate.js <file.html> TennisTracker582-4.html`, then `npm test`,
+then commit and push; the **Deploy site** workflow publishes it, and you must
+bump the `VERSION` string in `sw.js` so phones notice.
+
+## 5. How ChatGPT updates stay connected to the backend
+
+ChatGPT returns a complete replacement HTML file, which would normally lose the
+cloud hooks. The pipeline makes that safe:
+
+1. **Integrator** (`integrate.js`): every hook is a named, whitespace-tolerant
+   anchor marked `TT-CLOUD` in the file. Missing hooks are restored; ones that cannot
+   be are reported by name and block publishing. Idempotent; accepts the original
+   file, the current file, or anything in between. `node scripts/integrate.js` runs it.
+2. **Preflight** in the app (App updates in Cloud & backup): hooks, syntax, and that
+   the file descends from the live build (`<meta name="tt-build">`). A chat that keeps
+   editing its own previous answer is accepted; an old chat is refused with a clear message.
+3. **Publish**: the app uploads the file (gzip) to the private `app-inbox` bucket and calls the
+   `request-publish` Edge Function, which checks the sign-in and approval, validates the
+   request, and starts the **Publish app update** workflow.
+4. **Workflow**: re-runs the integrator and checks, then `scripts/gate.js` (headless Chrome:
+   opens, scores a point, buttons align, saved data fits the cloud format, Cloud & backup is
+   reachable, offline worker installs, no script errors), then `npm test`; only then does
+   it commit `Publish build N`, tag `build-N`, and deploy Pages.
+5. **Rollback**: "Restore this version" publishes an old tag as a new build.
+
+### One-time setup (owner)
+
+1. SQL editor: run [supabase/schema.sql](./supabase/schema.sql) (already done for the backup), then
+   [supabase/publish.sql](./supabase/publish.sql).
+2. Edge Functions: create `request-publish` with
+   [supabase/functions/request-publish/index.ts](./supabase/functions/request-publish/index.ts).
+   Turn **off** "Verify JWT" for it (it validates the user's token itself).
+3. GitHub: Settings > Pages > Source: **GitHub Actions**. Create a fine-grained personal access
+   token for **only this repository** with **Actions: Read and write** (nothing else) and add it as
+   the Edge Function secret `GITHUB_PUBLISH_TOKEN`. It cannot push code. Note its expiry and renew it.
+4. Pushing the workflow files needs a token with the `workflow` scope
+   (`gh auth refresh -h github.com -s workflow`).
+
+Costs: GitHub Actions minutes are free for public repositories; Supabase Edge Functions and
+1 GB storage are within the free plan. The free project still pauses after inactivity
+(publishing is unavailable until unpaused; scoring and sync of existing data are not affected
+on the phone).
 
 ## Validation
 
 `npm test` covers lossless record conversion, IDs/order, tombstones, conflicts,
 retry idempotency, text-only upload validation, public-key checks, and executes
-the actual Supabase SQL in local PostgreSQL (PGlite) with simulated Auth roles.
-It also drives real Chrome/Edge (`playwright-core`, no browser download; set
+the actual Supabase SQL in local PostgreSQL (PGlite) with simulated Auth roles,
+including the upload-inbox policies. The Edge Function runs against fake Supabase and
+GitHub APIs. It also drives real Chrome/Edge (`playwright-core`, no browser download; set
 `CHROME_PATH` if the browser is not found) against the local server and a mocked
-Supabase: live-scoring button alignment across phone sizes and text scales, and
-the cloud notice's quiet/attention behavior.
+Supabase: live-scoring button alignment across phone sizes and text scales, the cloud
+notice's quiet/attention behavior, the whole app-update loop on a real service worker, the
+coach's publish/failure/restore journey, and the publish gate against deliberately broken
+copies of the app. `TT_ORIGINAL_HTML=<path to ChatGPT's original file>` additionally proves
+the original integrates to exactly the published file.
 Real Supabase credentials are not required for these tests. A production
 Supabase smoke test and the two-phone offline test remain required after setup.

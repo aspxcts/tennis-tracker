@@ -10,6 +10,12 @@ let storageError = null, review = null, cloudPreview = null, importPreview = nul
 let signature = "", panel, badge, notice, ready = false;
 // "info" statuses stay out of sight (they live in Settings > Data); only "warn"/"error" raise the notice.
 let statusTone = "info", dismissedStatus = "";
+// A downloaded app update waiting to be installed; installing is always the coach's tap.
+let updateWorker = null, updateDismissed = false;
+let checkForUpdate = async () => {};
+const UPDATE_TEXT = "New app version ready: tap to install";
+const SNAPSHOT_PREFIX = "snapshot:";
+const SNAPSHOTS_KEPT = 3;
 const clone = value => structuredClone(value);
 const escape = value => String(value).replace(/[&<>"']/g, char => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -36,16 +42,53 @@ function transaction(mode, value) {
   });
 }
 
+function keyedRequest(mode, action) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("state", mode);
+    const request = action(tx.objectStore("state"));
+    tx.oncomplete = () => resolve(request?.result);
+    tx.onerror = () => reject(tx.error || new Error("Local database transaction failed."));
+    tx.onabort = () => reject(tx.error || new Error("Local database transaction aborted."));
+  });
+}
+
+const snapshotKeys = async () =>
+  (await keyedRequest("readonly", store => store.getAllKeys())).filter(key => String(key).startsWith(SNAPSHOT_PREFIX)).sort();
+
+// Taken before a new app build first touches the workspace: the cloud keeps no history, so
+// these device copies are the way back from a bad update.
+async function takeSnapshot(workspace, toBuild) {
+  const key = `${SNAPSHOT_PREFIX}${new Date().toISOString()}`;
+  await keyedRequest("readwrite", store => store.put({
+    takenAt: new Date().toISOString(), fromBuild: workspace.build ?? null, toBuild, store: workspace.store
+  }, key));
+  for (const old of (await snapshotKeys()).slice(0, -SNAPSHOTS_KEPT)) {
+    await keyedRequest("readwrite", store => store.delete(old));
+  }
+}
+
+const currentBuild = () => document.querySelector('meta[name="tt-build"]')?.content ?? null;
+
+// Errors come first (they risk data), then an update, then routine reminders.
+function noticeContent() {
+  const problem = statusTone !== "info" && status !== dismissedStatus ? { text: status, tone: statusTone, kind: "status" } : null;
+  const update = updateWorker && !updateDismissed ? { text: UPDATE_TEXT, tone: "warn", kind: "update" } : null;
+  return problem?.tone === "error" ? problem : update || problem;
+}
+
 function renderNotice() {
-  notice.hidden = statusTone === "info" || status === dismissedStatus;
+  const content = noticeContent();
+  notice.hidden = !content;
+  if (!content) return;
+  badge.textContent = content.text;
+  badge.dataset.error = String(content.tone === "error");
+  notice.dataset.tone = content.tone;
+  notice.dataset.kind = content.kind;
 }
 
 function setStatus(message, tone = "info") {
   status = message;
   statusTone = tone === true ? "error" : tone || "info";
-  badge.textContent = message;
-  badge.dataset.error = String(statusTone === "error");
-  notice.dataset.tone = statusTone;
   renderNotice();
   const text = panel.querySelector("#cloud-status");
   if (text) text.textContent = message;
@@ -463,7 +506,9 @@ function renderPanel() {
     </section>
     ${review?.conflicts ? `<section class="cloud-conflicts"><h3>Conflicting records</h3><p>Neither version has been overwritten. Export a recovery backup before choosing.</p><ul>${review.conflicts.map(record => `<li>${escape(record.collection)} / ${escape(record.id)}</li>`).join("")}</ul><button id="cloud-keep-local" type="button">Keep device versions of conflicts</button><button id="cloud-keep-cloud" type="button">Keep cloud versions of conflicts</button></section>` : ""}
     ${review?.deferred ? `<p>Cloud updates are waiting. Close this panel, finish editing, return Home, then choose Sync now.</p>` : ""}
-    <section><h3>Installation &amp; offline use</h3><p id="cloud-offline-status">Checking offline app availability...</p><button id="cloud-storage" type="button">Request persistent device storage</button><button id="cloud-update" type="button" hidden>Install downloaded app update</button></section>
+    ${signedIn && configured ? `<section id="cloud-updates"></section>` : ""}
+    <section><h3>Installation &amp; offline use</h3><p id="cloud-offline-status">Checking offline app availability...</p><p class="cloud-note">App build ${escape(currentBuild() ?? "unstamped")}</p><button id="cloud-storage" type="button">Request persistent device storage</button><button id="cloud-update" type="button" hidden>Install downloaded app update</button></section>
+    <section><h3>Safety copies</h3><p class="cloud-note">Before each app update this device saves a copy of its data and keeps the last ${SNAPSHOTS_KEPT}. The cloud keeps no history, so these are the way back from a bad update.</p><div id="cloud-snapshots">Checking...</div></section>
     <p class="cloud-note">V1 is private to the signed-in coach. The app's Student/Parent preview is not a cloud access permission or a separate player account.</p>`;
   const on = (id, callback) => panel.querySelector(`#${id}`)?.addEventListener("click", () => void runAction(callback));
   on("cloud-close", () => panel.close());
@@ -476,6 +521,7 @@ function renderPanel() {
   on("cloud-disconnect", async () => {
     await flush();
     state.session = null;
+    updatesHost = null;
     cloudPreview = null;
     review = null;
     await persist();
@@ -506,6 +552,40 @@ function renderPanel() {
   });
   if (importPreview) panel.querySelector("#cloud-restore").scrollIntoView({ block: "nearest" });
   void updateOfflineStatus().catch(fail);
+  void renderSnapshots().catch(fail);
+  void mountUpdatesSection().catch(fail);
+}
+
+// Kept across panel re-renders so a publish in progress is never wiped by a background refresh.
+let updatesHost = null;
+async function mountUpdatesSection() {
+  const slot = panel.querySelector("#cloud-updates");
+  if (!slot) return;
+  if (updatesHost) { slot.replaceWith(updatesHost); return; }
+  updatesHost = document.createElement("section");
+  updatesHost.id = "cloud-updates";
+  slot.replaceWith(updatesHost);
+  const { mountUpdates } = await import("./update-ui.js");
+  mountUpdates(updatesHost, {
+    url: config.supabaseUrl.replace(/\/$/, ""), key: config.supabaseKey, userId: state.ownerId,
+    token, currentBuild, checkForUpdate: () => checkForUpdate()
+  });
+}
+
+async function renderSnapshots() {
+  const holder = panel.querySelector("#cloud-snapshots");
+  if (!holder) return;
+  const keys = (await snapshotKeys()).reverse();
+  holder.textContent = keys.length ? "" : "None yet.";
+  for (const key of keys) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = `Download copy from ${new Date(key.slice(SNAPSHOT_PREFIX.length)).toLocaleString()}`;
+    button.onclick = () => void runAction(async () => {
+      downloadBackup((await keyedRequest("readonly", store => store.get(key))).store);
+    });
+    holder.append(button);
+  }
 }
 
 let actionRunning = false;
@@ -519,6 +599,14 @@ async function runAction(action) {
   } finally { actionRunning = false; }
 }
 
+async function installUpdate() {
+  const waiting = updateWorker || (await navigator.serviceWorker?.getRegistration())?.waiting;
+  if (!waiting) return;
+  await flush();
+  navigator.serviceWorker.addEventListener("controllerchange", () => location.reload(), { once: true });
+  waiting.postMessage({ type: "ACTIVATE_UPDATE" });
+}
+
 async function updateOfflineStatus() {
   const registration = await navigator.serviceWorker?.getRegistration();
   const message = panel.querySelector("#cloud-offline-status");
@@ -529,12 +617,36 @@ async function updateOfflineStatus() {
   const button = panel.querySelector("#cloud-update");
   if (registration?.waiting && button) {
     button.hidden = false;
-    button.onclick = () => void runAction(async () => {
-      await flush();
-      navigator.serviceWorker.addEventListener("controllerchange", () => location.reload(), { once: true });
-      registration.waiting.postMessage({ type: "ACTIVATE_UPDATE" });
-    });
+    button.onclick = () => void runAction(installUpdate);
   }
+}
+
+// The browser re-checks sw.js on its own, but only at navigations; also check when the coach
+// returns to the app, so a published change reaches the phone without reinstalling anything.
+function watchForUpdates() {
+  if (!navigator.serviceWorker) return;
+  let lastCheck = 0;
+  const track = registration => {
+    const waiting = () => {
+      if (registration.waiting && navigator.serviceWorker.controller) {
+        updateWorker = registration.waiting;
+        renderNotice();
+      }
+    };
+    waiting();
+    registration.addEventListener("updatefound", () => registration.installing?.addEventListener("statechange", waiting));
+    return registration;
+  };
+  const check = async () => {
+    lastCheck = Date.now();
+    const registration = await navigator.serviceWorker.getRegistration();
+    if (registration) await track(registration).update().catch(() => {});
+  };
+  checkForUpdate = check;
+  void navigator.serviceWorker.ready.then(track).then(check).catch(() => {});
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && Date.now() - lastCheck > 5 * 60000) void check();
+  });
 }
 
 async function claimWriter() {
@@ -592,13 +704,17 @@ export async function connect(app) {
   dismiss.textContent = "\u00d7";
   dismiss.setAttribute("aria-label", "Hide this notice");
   // A new or different problem raises the notice again; the same one stays dismissed.
-  dismiss.onclick = () => { dismissedStatus = status; renderNotice(); };
+  dismiss.onclick = () => {
+    if (notice.dataset.kind === "update") updateDismissed = true;
+    else dismissedStatus = status;
+    renderNotice();
+  };
   notice.append(badge, dismiss);
   document.body.append(notice);
   panel = document.createElement("dialog");
   panel.id = "cloud-panel";
   document.body.append(panel);
-  badge.onclick = openPanel;
+  badge.onclick = () => (notice.dataset.kind === "update" ? void runAction(installUpdate) : openPanel());
   setStatus(status);
   mountSettingsEntry();
   try {
@@ -619,10 +735,17 @@ async function start() {
   };
   const existing = await transaction("readonly");
   if (existing && existing.format !== FORMAT_VERSION) throw new Error("Unsupported device workspace version. Export a backup before updating.");
+  const build = currentBuild();
+  if (existing && existing.build !== build) {
+    try { await takeSnapshot(existing, build); } catch (error) {
+      fail(new Error(`Could not save a safety copy before the app update: ${error.message}`));
+    }
+  }
   state = existing || {
     format: FORMAT_VERSION, store: clone(adapter.getStore()), base: {}, revision: 0,
     ownerId: null, project: null, linked: false, session: null, lastSynced: null
   };
+  state.build = build;
   validateBackup(state.store, adapter.version);
   let configurationError;
   try { configured = validateConfig(config); } catch (error) { configurationError = error; }
@@ -633,6 +756,7 @@ async function start() {
   applyStore(state.store);
   await persist();
   ready = true;
+  watchForUpdates();
   window.tennisCloud = { save, importFile: file => runAction(() => importFile(file)), isReplacing, verifyCompleted };
   settledStatus();
   if (configurationError) fail(configurationError);

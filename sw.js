@@ -1,9 +1,9 @@
-const VERSION = "v3";
+const VERSION = "b1-f769eb13a0ff";
 const PREFIX = `tennis-tracker-shell-${encodeURIComponent(self.registration.scope)}:`;
 const CACHE = `${PREFIX}${VERSION}`;
 const ASSETS = [
-  "./", "./index.html", "./TennisTracker582-4.html", "./cloud.js", "./cloud-core.js",
-  "./cloud.css", "./config.js", "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png"
+  "./", "./index.html", "./TennisTracker582-4.html", "./cloud.js", "./cloud-core.js", "./integrate.js",
+  "./chatgpt-contract.js", "./update-ui.js", "./cloud.css", "./config.js", "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png"
 ];
 const assetUrls = new Set(ASSETS.map(path => new URL(path, self.registration.scope).href));
 

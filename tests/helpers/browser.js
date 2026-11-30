@@ -4,7 +4,7 @@ import { createServer } from "node:net";
 import { resolve } from "node:path";
 import { chromium } from "playwright-core";
 
-const root = resolve(import.meta.dirname, "..", "..");
+const repoRoot = resolve(import.meta.dirname, "..", "..");
 const candidates = [
   process.env.CHROME_PATH,
   "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
@@ -31,10 +31,10 @@ function freePort() {
   });
 }
 
-export async function startServer() {
+export async function startServer({ root } = {}) {
   const port = await freePort();
   const child = spawn(process.execPath, ["scripts/serve.js"], {
-    cwd: root, env: { ...process.env, PORT: String(port) }, stdio: ["ignore", "pipe", "inherit"]
+    cwd: repoRoot, env: { ...process.env, PORT: String(port), ...(root ? { TT_ROOT: root } : {}) }, stdio: ["ignore", "pipe", "inherit"]
   });
   await new Promise((resolveReady, reject) => {
     const timer = setTimeout(() => reject(new Error("Local server did not start.")), 15000);
@@ -49,7 +49,7 @@ export async function startServer() {
 export async function launchBrowser() {
   const executablePath = findBrowser();
   if (!executablePath) throw new Error("No Chrome/Edge found. Set CHROME_PATH to a Chromium-based browser.");
-  return chromium.launch({ executablePath, headless: true });
+  return chromium.launch({ executablePath, headless: true, args: process.env.CI ? ["--no-sandbox"] : [] });
 }
 
 // Drives the real setup screens into the live Basic-depth service screen.

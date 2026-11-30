@@ -9,6 +9,7 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.3.0",
-    "playwright-core": "^1.65.1"
+    "playwright-core": "^1.65.1",
+    "yaml": "^2.9.1"
   }
 }

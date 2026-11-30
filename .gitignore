@@ -6,3 +6,8 @@ tennis-tracker-recovery-*.json
 .env
 .env.*
 !.env.example
+_site/
+upload.html
+prepared.json
+failure.txt
+gate.txt

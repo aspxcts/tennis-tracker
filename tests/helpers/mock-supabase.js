@@ -14,7 +14,10 @@ export async function mockSupabase(context) {
     records: new Map(),
     password: "correct-password",
     user: { id: "11111111-2222-4333-8444-555555555555", email: "coach@example.test" },
-    requests: []
+    requests: [],
+    uploads: new Map(),
+    publishRequests: [],
+    progress: [{ state: "queued" }, { state: "running" }, { state: "published" }]
   };
   await context.route(/\.supabase\.co\//, async route => {
     const request = route.request();
@@ -47,6 +50,18 @@ export async function mockSupabase(context) {
         mock.records.set(JSON.stringify([change.collection, change.id]), { ...change, revision: mock.revision });
       }
       return json(200, { revision: mock.revision });
+    }
+    if (url.pathname.startsWith("/storage/v1/object/app-inbox/")) {
+      mock.uploads.set(decodeURIComponent(url.pathname.replace("/storage/v1/object/app-inbox/", "")), request.postDataBuffer());
+      return json(200, { Key: url.pathname });
+    }
+    if (url.pathname === "/functions/v1/request-publish") {
+      mock.publishRequests.push(body);
+      return json(202, { ok: true, requestId: body.requestId });
+    }
+    if (url.pathname === "/functions/v1/request-publish/status") {
+      const next = mock.progress.length > 1 ? mock.progress.shift() : mock.progress[0];
+      return json(200, next);
     }
     return json(404, { message: "Unexpected request" });
   });

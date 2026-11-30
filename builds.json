@@ -1,0 +1,10 @@
+[
+  {
+    "build": 1,
+    "parent": null,
+    "publishedAt": "2026-11-30T21:53:50.028Z",
+    "sha256": "fef0c8d211e1f2f183ad503a10a265a54157aedecaacdf186a1671c2816db161",
+    "bytes": 14656737,
+    "note": "First build published through the update pipeline"
+  }
+]
