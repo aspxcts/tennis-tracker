@@ -15,5 +15,13 @@
     "bytes": 14656739,
     "note": "Pipeline dry run (restore of build 1)",
     "rollback": true
+  },
+  {
+    "build": 3,
+    "parent": 2,
+    "publishedAt": "2026-11-30T23:02:37.029Z",
+    "sha256": "b9baa2496bfb21a074a11a263b1347dc6e495ca3844de42cea2ae97617761669",
+    "bytes": 14656776,
+    "note": "End-to-end pipeline check"
   }
 ]
