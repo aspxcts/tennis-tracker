@@ -12,6 +12,7 @@ on:
         required: true
 
 permissions:
+  actions: read
   contents: read
   pages: write
   id-token: write
@@ -39,5 +40,20 @@ jobs:
       - uses: actions/upload-pages-artifact@v4
         with:
           path: _site
+      # GitHub lists a new artifact a few seconds after the upload finishes; deploying in that
+      # gap fails with "Found 0 artifact(s)", so wait until it is visible.
+      - name: Wait until the artifact is listed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          for attempt in $(seq 1 24); do
+            count=$(gh api "repos/$REPO/actions/runs/$RUN_ID/artifacts" --jq '.total_count')
+            if [ "$count" -ge 1 ]; then exit 0; fi
+            sleep 5
+          done
+          echo "::error title=Not deployed::The site artifact was never listed by GitHub."
+          exit 1
       - id: deployment
         uses: actions/deploy-pages@v4

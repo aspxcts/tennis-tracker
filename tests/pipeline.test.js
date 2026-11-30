@@ -31,8 +31,14 @@ test("workflows use only first-party actions and request minimal permissions", (
   }
   assert.deepEqual(workflows.ci.permissions, { contents: "read" });
   assert.deepEqual(workflows.publish.permissions, { contents: "write" });
-  assert.deepEqual(workflows.publish.jobs.deploy.permissions, { contents: "read", pages: "write", "id-token": "write" });
-  assert.deepEqual(workflows.deploy.permissions, { contents: "read", pages: "write", "id-token": "write" });
+  assert.deepEqual(workflows.publish.jobs.deploy.permissions, { actions: "read", contents: "read", pages: "write", "id-token": "write" });
+  assert.deepEqual(workflows.deploy.permissions, { actions: "read", contents: "read", pages: "write", "id-token": "write" });
+});
+
+test("the deploy waits for GitHub to list the site artifact before deploying it", () => {
+  const names = workflows.deploy.jobs.deploy.steps.map(step => step.name ?? step.uses);
+  assert.ok(names.indexOf("Wait until the artifact is listed") > names.indexOf("actions/upload-pages-artifact@v4"));
+  assert.ok(names.indexOf("Wait until the artifact is listed") < names.indexOf("actions/deploy-pages@v4"));
 });
 
 test("publishing is serialised, dispatch-only, and checks before committing", () => {
