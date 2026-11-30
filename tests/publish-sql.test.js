@@ -15,6 +15,7 @@ test.before(async () => {
     create table auth.users(id uuid primary key);
     create role anon;
     create role authenticated;
+    create role service_role bypassrls;
     create function auth.uid() returns uuid language sql stable as
       $$select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid$$;
     insert into auth.users values ('${approved}'), ('${stranger}');
@@ -74,4 +75,15 @@ test("the publish log is invisible to browser accounts", async () => {
   await asUser(approved);
   await assert.rejects(() => db.query("select * from public.tracker_publish_log"), /permission denied/);
   await assert.rejects(() => db.query("insert into public.tracker_publish_log(user_id, request_id, path) values ($1, gen_random_uuid(), 'x')", [approved]), /permission denied/);
+});
+
+test("the Edge Function's service role can do exactly what it needs and no more", async () => {
+  await db.exec("reset role");
+  await db.exec("set role service_role");
+  assert.equal((await db.query("select user_id from public.tracker_allowed_users")).rows.length, 1);
+  await db.query("insert into public.tracker_publish_log(user_id, request_id, path) values ($1, gen_random_uuid(), 'x')", [approved]);
+  assert.equal((await db.query("select id from public.tracker_publish_log")).rows.length, 1);
+  await assert.rejects(() => db.query("delete from public.tracker_publish_log"), /permission denied/);
+  await assert.rejects(() => db.query("insert into public.tracker_allowed_users values ($1)", [stranger]), /permission denied/);
+  await db.exec("reset role");
 });

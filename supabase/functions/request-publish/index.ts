@@ -4,7 +4,7 @@
 // It never builds or runs anything itself: it only checks who is asking, validates the request,
 // and starts the "Publish app update" GitHub workflow, where every safety check happens.
 // Secrets (set in Supabase, never in the app): GITHUB_PUBLISH_TOKEN, plus the built-in
-// SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY. Optional: GITHUB_REPO, ALLOWED_ORIGIN.
+// SUPABASE_URL and SUPABASE_SECRET_KEYS (or the legacy SUPABASE_SERVICE_ROLE_KEY). Optional: GITHUB_REPO, ALLOWED_ORIGIN.
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const HOURLY_LIMIT = 10;
@@ -30,8 +30,19 @@ function cors(request) {
 
 const supabase = (path, init = {}) => fetch(`${env("SUPABASE_URL")}${path}`, {
   ...init,
-  headers: { apikey: env("SUPABASE_SERVICE_ROLE_KEY"), Authorization: `Bearer ${env("SUPABASE_SERVICE_ROLE_KEY")}`, "Content-Type": "application/json", ...init.headers }
+  headers: { ...adminHeaders(), "Content-Type": "application/json", ...init.headers }
 });
+
+// Current projects inject SUPABASE_SECRET_KEYS (sb_secret_... values, which are not JWTs and
+// travel only in the apikey header); older ones only have the legacy service_role JWT.
+function adminHeaders() {
+  let key = env("SUPABASE_SERVICE_ROLE_KEY");
+  try {
+    const keys = JSON.parse(env("SUPABASE_SECRET_KEYS") || "null");
+    if (keys) key = keys.default ?? Object.values(keys)[0] ?? key;
+  } catch { /* fall back to the legacy key */ }
+  return key?.startsWith("eyJ") ? { apikey: key, Authorization: `Bearer ${key}` } : { apikey: key };
+}
 
 const github = path => fetch(`https://api.github.com/repos/${env("GITHUB_REPO") || "aspxcts/tennis-tracker"}${path}`, {
   headers: {
@@ -43,7 +54,9 @@ const github = path => fetch(`https://api.github.com/repos/${env("GITHUB_REPO") 
 async function approvedUser(request) {
   const token = /^Bearer (.+)$/.exec(request.headers.get("authorization") || "")?.[1];
   if (!token) throw new HttpError(401, "Sign in again.");
-  const who = await fetch(`${env("SUPABASE_URL")}/auth/v1/user`, { headers: { apikey: env("SUPABASE_SERVICE_ROLE_KEY"), Authorization: `Bearer ${token}` } });
+  // The same publishable key the browser used to sign in identifies the project to Auth.
+  const publishable = request.headers.get("apikey") || Object.values(JSON.parse(env("SUPABASE_PUBLISHABLE_KEYS") || "{}"))[0];
+  const who = await fetch(`${env("SUPABASE_URL")}/auth/v1/user`, { headers: { apikey: publishable, Authorization: `Bearer ${token}` } });
   const user = who.ok ? await who.json() : null;
   if (!user?.id || !UUID.test(user.id)) throw new HttpError(401, "Sign in again.");
   const rows = await (await supabase(`/rest/v1/tracker_allowed_users?select=user_id&user_id=eq.${user.id}`)).json();

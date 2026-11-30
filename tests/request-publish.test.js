@@ -5,7 +5,7 @@ const SUPA = "https://project.supabase.co";
 const user = "11111111-2222-4333-8444-555555555555";
 const other = "99999999-2222-4333-8444-555555555555";
 const requestId = "0b0c1d2e-3f40-4152-8364-758697a8b9ca";
-const secrets = { SUPABASE_URL: SUPA, SUPABASE_SERVICE_ROLE_KEY: "service-role-secret", GITHUB_PUBLISH_TOKEN: "github-pat-secret" };
+const secrets = { SUPABASE_URL: SUPA, SUPABASE_SECRET_KEYS: JSON.stringify({ default: "sb_secret_admin_value" }), GITHUB_PUBLISH_TOKEN: "github-pat-secret" };
 
 let serve;
 globalThis.Deno = { env: { get: key => secrets[key] }, serve: handler => { serve = handler; } };
@@ -14,12 +14,15 @@ await import("../supabase/functions/request-publish/index.ts");
 function world(overrides = {}) {
   const state = {
     approved: true, recent: 0, objects: new Set([`${user}/${requestId}.html.gz`]), logged: new Set(), githubStatus: 204,
-    runs: [], jobs: [], annotations: [], dispatched: [], oldFiles: [], removed: [], ...overrides
+    runs: [], jobs: [], annotations: [], dispatched: [], oldFiles: [], removed: [], userLookups: [], adminCalls: [], ...overrides
   };
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(input);
     const json = (value, status = 200, headers = {}) => new Response(JSON.stringify(value), { status, headers });
     const auth = new Headers(init.headers).get("authorization");
+    const apikey = new Headers(init.headers).get("apikey");
+    if (url.host === "project.supabase.co" && url.pathname === "/auth/v1/user") state.userLookups.push({ apikey, auth });
+    else if (url.host === "project.supabase.co") state.adminCalls.push({ apikey, auth });
     if (url.host === "api.github.com") {
       assert.equal(auth, "Bearer github-pat-secret");
       if (url.pathname.endsWith("/dispatches")) {
@@ -58,7 +61,7 @@ function world(overrides = {}) {
 
 const call = (path, body, { token = "coach-jwt", origin = "https://aspxcts.github.io", method = "POST" } = {}) =>
   serve(new Request(`${SUPA}/functions/v1/request-publish${path}`, {
-    method, headers: { authorization: token ? `Bearer ${token}` : "", origin, "content-type": "application/json" }, body: method === "POST" ? JSON.stringify(body) : undefined
+    method, headers: { authorization: token ? `Bearer ${token}` : "", apikey: "sb_publishable_from_browser", origin, "content-type": "application/json" }, body: method === "POST" ? JSON.stringify(body) : undefined
   }));
 const publish = (extra = {}) => ({ requestId, path: `${user}/${requestId}.html.gz`, ...extra });
 
@@ -127,7 +130,29 @@ test("a GitHub failure is reported without leaking any secret", async () => {
   const response = await call("", publish());
   assert.equal(response.status, 502);
   const text = await response.text();
-  for (const secret of Object.values(secrets).filter(value => !value.startsWith("https"))) assert.ok(!text.includes(secret));
+  for (const secret of ["sb_secret_admin_value", "github-pat-secret"]) assert.ok(!text.includes(secret));
+});
+
+test("the new-style secret key travels only in apikey; the browser's key identifies the user lookup", async () => {
+  const state = world();
+  assert.equal((await call("", publish())).status, 202);
+  assert.deepEqual(state.userLookups, [{ apikey: "sb_publishable_from_browser", auth: "Bearer coach-jwt" }]);
+  assert.ok(state.adminCalls.length > 3);
+  for (const callMade of state.adminCalls) assert.deepEqual(callMade, { apikey: "sb_secret_admin_value", auth: null });
+});
+
+test("a project that only has the legacy service_role JWT still works", async () => {
+  const keep = { ...secrets };
+  delete secrets.SUPABASE_SECRET_KEYS;
+  secrets.SUPABASE_SERVICE_ROLE_KEY = "eyJlegacy.service.role";
+  try {
+    const state = world();
+    assert.equal((await call("", publish())).status, 202);
+    for (const callMade of state.adminCalls) assert.deepEqual(callMade, { apikey: "eyJlegacy.service.role", auth: "Bearer eyJlegacy.service.role" });
+  } finally {
+    for (const key of Object.keys(secrets)) delete secrets[key];
+    Object.assign(secrets, keep);
+  }
 });
 
 test("a rollback names a build number instead of an upload", async () => {

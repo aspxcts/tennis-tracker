@@ -38,3 +38,8 @@ create table if not exists public.tracker_publish_log (
 alter table public.tracker_publish_log enable row level security;
 revoke all on public.tracker_publish_log from anon, authenticated;
 create index if not exists tracker_publish_log_recent on public.tracker_publish_log (user_id, requested_at desc);
+
+-- This project does not expose new tables automatically, so the Edge Function's service role
+-- is granted exactly what it uses: reading the allowlist, and reading and writing the log.
+grant select on public.tracker_allowed_users to service_role;
+grant select, insert on public.tracker_publish_log to service_role;
