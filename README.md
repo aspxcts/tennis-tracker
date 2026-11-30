@@ -209,6 +209,13 @@ Costs: GitHub Actions minutes are free for public repositories; Supabase Edge Fu
 (publishing is unavailable until unpaused; scoring and sync of existing data are not affected
 on the phone).
 
+Troubleshooting: if **Deploy site** fails, start a *new* run (Actions > Deploy site > Run
+workflow); do not use "Re-run failed jobs", because a re-run uploads a second `github-pages`
+artifact and the deploy step then cannot choose between them. A failed **Publish app update**
+run never changes the live app. The reason is shown in the app and in the run's annotations.
+The `GITHUB_PUBLISH_TOKEN` expires (the current one on 2027-11-29): create a replacement
+the same way and overwrite the Supabase secret.
+
 ## Validation
 
 `npm test` covers lossless record conversion, IDs/order, tombstones, conflicts,
