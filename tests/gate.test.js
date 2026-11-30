@@ -39,7 +39,7 @@ const damage = {
   },
   "the app throws while starting": {
     expect: /FAIL: The app opens/,
-    change: (read, write) => write(APP_FILE, read(APP_FILE).replace("applyCompletedMatchGuards();\n", 'applyCompletedMatchGuards();\n    throw new Error("boom");\n'))
+    change: (read, write) => write(APP_FILE, read(APP_FILE).replace(/applyCompletedMatchGuards\(\);\r?\n/, 'applyCompletedMatchGuards();\n    throw new Error("boom");\n'))
   }
 };
 

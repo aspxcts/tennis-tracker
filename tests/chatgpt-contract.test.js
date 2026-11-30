@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { integrate } from "../integrate.js";
 import { INSTRUCTIONS, fixRequest } from "../chatgpt-contract.js";
 
-const skeleton = readFileSync(new URL("./fixtures/pure-skeleton.html", import.meta.url), "utf8");
+const skeleton = readFileSync(new URL("./fixtures/pure-skeleton.html", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
 test("the ChatGPT instructions cover every rule the publish checks enforce", () => {
   assert.ok(INSTRUCTIONS.length < 3000, "short enough to paste");

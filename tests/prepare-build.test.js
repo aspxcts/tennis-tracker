@@ -7,7 +7,7 @@ import { integrate, readBuild, stampBuild } from "../integrate.js";
 import { APP_FILE, PublishError, SHELL_ASSETS, prepareBuild, readBuilds, shellHash } from "../scripts/prepare-build.js";
 
 const root = new URL("..", import.meta.url);
-const skeleton = readFileSync(new URL("./fixtures/pure-skeleton.html", import.meta.url), "utf8");
+const skeleton = readFileSync(new URL("./fixtures/pure-skeleton.html", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const liveBase = stampBuild(integrate(skeleton).html, 1);
 const edit = (html, marker) => html.replace("<style>body { margin: 0; }</style>", `<style>body { margin: 0; } /* ${marker} */</style>`);
 

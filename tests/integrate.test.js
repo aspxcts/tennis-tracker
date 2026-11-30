@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { HOOKS, integrate, inspect, checkSyntax, readBuild, stampBuild } from "../integrate.js";
 
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
-const skeleton = read("./fixtures/pure-skeleton.html");
+const skeleton = read("./fixtures/pure-skeleton.html").replace(/\r\n/g, "\n");
 
 test("a plain ChatGPT file gets every hook, still parses, and integrates idempotently", () => {
   const first = integrate(skeleton);
