@@ -21,7 +21,12 @@ const sha256 = value => createHash("sha256").update(value).digest("hex");
 export class PublishError extends Error {}
 
 export function shellHash(dir) {
-  const parts = SHELL_ASSETS.map(path => `${path}\0${sha256(readFileSync(join(dir, path)))}`);
+  // Line endings differ between a Windows checkout and the repository; the content is what matters.
+  const parts = SHELL_ASSETS.map(path => {
+    const bytes = readFileSync(join(dir, path));
+    const content = path.endsWith(".png") ? bytes : Buffer.from(bytes.toString("utf8").replace(/\r\n/g, "\n"));
+    return `${path}\0${sha256(content)}`;
+  });
   return sha256(parts.join("\n"));
 }
 

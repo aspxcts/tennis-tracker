@@ -44,6 +44,14 @@ test("the worker version changes whenever any public asset changes", () => {
   assert.equal(shellHash(dir), before);
 });
 
+test("line endings do not change the worker version", () => {
+  const dir = repo();
+  writeFileSync(join(dir, "cloud.js"), "one\ntwo\n");
+  const unix = shellHash(dir);
+  writeFileSync(join(dir, "cloud.js"), "one\r\ntwo\r\n");
+  assert.equal(shellHash(dir), unix);
+});
+
 test("the list of hashed assets matches what the service worker precaches", () => {
   const source = readFileSync(new URL("sw.js", root), "utf8");
   const precached = [...source.match(/const ASSETS = \[([^\]]*)\]/)[1].matchAll(/"\.\/([^"]*)"/g)].map(match => match[1]).filter(Boolean);
