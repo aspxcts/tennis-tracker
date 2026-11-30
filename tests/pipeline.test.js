@@ -4,9 +4,11 @@ import { mkdtempSync, readdirSync, readFileSync, writeFileSync, mkdirSync, cpSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse } from "yaml";
+import { fileURLToPath } from "node:url";
 import { config } from "../config.js";
 import { validateSourceUrl } from "../scripts/fetch-upload.js";
 import { SITE_FILES, buildSite } from "../scripts/build-site.js";
+import { expectedVersion } from "../scripts/refresh-sw-version.js";
 
 const root = new URL("..", import.meta.url);
 const workflows = Object.fromEntries(["publish", "deploy", "ci"].map(name =>
@@ -73,4 +75,9 @@ test("the published site contains only public app files", () => {
 test("a missing public file stops the site build instead of publishing a broken app", () => {
   const empty = mkdtempSync(join(tmpdir(), "tt-site-empty-"));
   assert.throws(() => buildSite(join(empty, "_site"), empty), /Missing public file/);
+});
+
+test("the service worker version matches the public files, so phones notice every change", () => {
+  const actual = /const VERSION = "([^"]*)";/.exec(readFileSync(new URL("sw.js", root), "utf8"))[1];
+  assert.equal(actual, expectedVersion(fileURLToPath(root)), "run `npm run sw-version` after changing a public file");
 });

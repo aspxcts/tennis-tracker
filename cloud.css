@@ -54,4 +54,8 @@
 }
 .fixed-service-grid .fixed-service-column .return-error-split { min-height: 0; }
 .fixed-service-grid .return-error-half { font-size: 1rem; }
-@media (max-width: 600px) { .fixed-service-grid .return-error-half { font-size: .72rem; } }
+/* On narrow screens the word "Unforced" must fit its half whatever the font or text scale. */
+@media (max-width: 600px) {
+  .fixed-service-grid .return-error-half { font-size: min(.72rem, 3.5vw); padding-inline: 2px; }
+  .fixed-service-grid .return-error-half .small-label { font-size: min(.65rem, 3vw); }
+}

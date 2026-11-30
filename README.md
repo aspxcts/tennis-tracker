@@ -165,9 +165,10 @@ Safety copies, because the cloud keeps no history. Do not remove browser storage
 or change deployment origin/path as an update mechanism.
 
 If you change files yourself (outside the pipeline), run the same steps locally:
-`node scripts/integrate.js <file.html> TennisTracker582-4.html`, then `npm test`,
-then commit and push; the **Deploy site** workflow publishes it, and you must
-bump the `VERSION` string in `sw.js` so phones notice.
+`node scripts/integrate.js <file.html> TennisTracker582-4.html`, then
+`npm run sw-version` (a test fails until you do, because phones only notice an update when
+the worker's `VERSION` changes), then `npm test`, then commit and push; the **Deploy site**
+workflow publishes it.
 
 ## 5. How ChatGPT updates stay connected to the backend
 

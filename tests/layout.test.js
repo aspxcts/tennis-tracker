@@ -7,14 +7,21 @@ const skip = !findBrowser() && !process.env.CI ? "No local Chrome/Edge found." :
 const widths = [320, 360, 390, 412, 430, 500, 640, 768];
 const heights = [640, 760, 880];
 const fontScales = ["100%", "130%"];
+// Verdana (or DejaVu Sans where it is missing) is much wider than Android's Roboto, so a layout
+// that holds with it holds on every phone, whatever fonts the machine running the test has.
+const WIDE_FONT = 'html.wide-font, html.wide-font * { font-family: Verdana, "DejaVu Sans", sans-serif !important; }';
 
 async function sweep(page, sizes) {
   const failures = [];
-  for (const fontScale of fontScales) {
-    await page.evaluate(scale => { document.documentElement.style.fontSize = scale; }, fontScale);
-    for (const [width, height] of sizes) {
-      await page.setViewportSize({ width, height });
-      failures.push(...layoutFailures(await measureColumns(page), `${width}x${height} @${fontScale}`));
+  await page.addStyleTag({ content: WIDE_FONT });
+  for (const wide of [false, true]) {
+    await page.evaluate(on => document.documentElement.classList.toggle("wide-font", on), wide);
+    for (const fontScale of fontScales) {
+      await page.evaluate(scale => { document.documentElement.style.fontSize = scale; }, fontScale);
+      for (const [width, height] of sizes) {
+        await page.setViewportSize({ width, height });
+        failures.push(...layoutFailures(await measureColumns(page), `${width}x${height} @${fontScale}${wide ? " wide font" : ""}`));
+      }
     }
   }
   return failures;

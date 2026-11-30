@@ -5,7 +5,8 @@
   "scripts": {
     "test": "node --test tests/*.test.js",
     "start": "node scripts/serve.js",
-    "icons": "node scripts/make-icons.js"
+    "icons": "node scripts/make-icons.js",
+    "sw-version": "node scripts/refresh-sw-version.js"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.3.0",

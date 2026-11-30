@@ -103,7 +103,7 @@ test("a plain copy of the real app file can be republished through the pipeline"
   mkdirSync(join(dir, "icons"));
   for (const path of [...SHELL_ASSETS, "sw.js"]) cpSync(new URL(path, root), join(dir, path));
   const real = readFileSync(join(dir, APP_FILE), "utf8");
-  const result = publish(dir, stampBuild(real, 0).replace("<title>", "<title>[test] "), { allowUnstamped: true });
-  assert.ok(result.build >= 1);
+  const result = publish(dir, real.replace("<title>", "<title>[test] "));
+  assert.equal(result.build, readBuild(real) + 1);
   assert.ok(readFileSync(join(dir, APP_FILE), "utf8").includes("[test] "));
 });
