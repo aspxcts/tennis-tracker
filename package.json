@@ -8,6 +8,7 @@
     "icons": "node scripts/make-icons.js"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.3.0"
+    "@electric-sql/pglite": "^0.3.0",
+    "playwright-core": "^1.65.1"
   }
 }

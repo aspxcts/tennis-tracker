@@ -77,7 +77,10 @@ legacy local-only app, without cloud/PWA support.
 
 1. On the old phone, use Settings > Data > Export complete backup. Copy it to
    a computer and a second safe location. Do not clear the old phone.
-2. In the **hosted app**, open the floating **Cloud & backup** button.
+2. In the **hosted app**, open **Settings > Data > Cloud & backup**. (A small
+   notice also appears above the bottom bar when something needs attention, such
+   as not being signed in yet. It has an × to hide it and stays out of the way
+   when everything is fine.)
 3. **Before linking a cloud workspace**, select the backup. Review all collection
    counts and the point count. Choose Restore and verify. A recovery JSON of the
    previous device workspace downloads before replacement. Confirm it downloaded.
@@ -94,7 +97,7 @@ legacy local-only app, without cloud/PWA support.
    and choose **Download cloud to this device**. It verifies the local restore.
 8. Inspect old match scores, notes, training, lessons, and attendance. Keep the
    old phone and external backup until satisfied.
-9. Install the app. In Cloud & backup, check that the offline shell is installed
+9. Install the app. In Settings > Data > Cloud & backup, check that the offline shell is installed
    and request persistent device storage. Turn off internet, log a test change,
    reload, then reconnect and confirm it synchronizes.
 
@@ -152,7 +155,7 @@ request is safe: IDs are stable and revisions prevent duplicates/overwrites.
 
 Deploy all changed public assets together and **bump `VERSION` in `sw.js`** for
 every release, including changes to `config.js`. A new worker precaches the
-whole shell before it can activate. Close/reopen Cloud & backup to find
+whole shell before it can activate. Open Settings > Data > Cloud & backup to find
 **Install downloaded app update**. It flushes device saves before activation and
 reload. Unsynced records survive updates in IndexedDB. Do not remove browser
 storage or change deployment origin/path as an update mechanism.
@@ -162,5 +165,9 @@ storage or change deployment origin/path as an update mechanism.
 `npm test` covers lossless record conversion, IDs/order, tombstones, conflicts,
 retry idempotency, text-only upload validation, public-key checks, and executes
 the actual Supabase SQL in local PostgreSQL (PGlite) with simulated Auth roles.
+It also drives real Chrome/Edge (`playwright-core`, no browser download; set
+`CHROME_PATH` if the browser is not found) against the local server and a mocked
+Supabase: live-scoring button alignment across phone sizes and text scales, and
+the cloud notice's quiet/attention behavior.
 Real Supabase credentials are not required for these tests. A production
 Supabase smoke test and the two-phone offline test remain required after setup.

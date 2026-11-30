@@ -7,7 +7,9 @@ import {
 let adapter, db, state, configured = false, working = false, replacing = false;
 let writes = Promise.resolve(), syncTimer, status = "Starting local storage...";
 let storageError = null, review = null, cloudPreview = null, importPreview = null;
-let signature = "", panel, badge, ready = false;
+let signature = "", panel, badge, notice, ready = false;
+// "info" statuses stay out of sight (they live in Settings > Data); only "warn"/"error" raise the notice.
+let statusTone = "info", dismissedStatus = "";
 const clone = value => structuredClone(value);
 const escape = value => String(value).replace(/[&<>"']/g, char => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -34,27 +36,46 @@ function transaction(mode, value) {
   });
 }
 
-function setStatus(message, error = false) {
+function renderNotice() {
+  notice.hidden = statusTone === "info" || status === dismissedStatus;
+}
+
+function setStatus(message, tone = "info") {
   status = message;
+  statusTone = tone === true ? "error" : tone || "info";
   badge.textContent = message;
-  badge.dataset.error = String(error);
+  badge.dataset.error = String(statusTone === "error");
+  notice.dataset.tone = statusTone;
+  renderNotice();
   const text = panel.querySelector("#cloud-status");
   if (text) text.textContent = message;
+  const entry = document.querySelector("#cloud-entry-status");
+  if (entry) entry.textContent = message;
 }
 
 function fail(error) {
+  if (error.transient) {
+    // A weak signal at the court is routine: keep scoring quietly and retry later.
+    console.warn("Tennis Tracker cloud unreachable:", error.cause || error);
+    setStatus(error.message);
+    return;
+  }
   console.error("Tennis Tracker cloud/local storage:", error);
-  setStatus(error.message || String(error), true);
+  setStatus(error.message || String(error), "error");
 }
 
 function persist() {
   const snapshot = clone(state);
-  const next = writes.then(() => transaction("readwrite", snapshot));
-  // Keep the queue usable for an explicit retry, while reporting every failed write.
-  writes = next.catch(error => {
-    storageError = error;
-    fail(new Error(`Device save failed: ${error.message}. Export a backup now; do not close this page.`));
+  const next = writes.then(() => transaction("readwrite", snapshot)).catch(error => {
+    // Callers report the rejection too; it must carry this wording, not the raw storage error.
+    const failure = new Error(`Device save failed: ${error.message}. Export a backup now; do not close this page.`);
+    failure.cause = error;
+    storageError = failure;
+    fail(failure);
+    throw failure;
   });
+  // Keep the queue usable for an explicit retry.
+  writes = next.catch(() => {});
   return next.then(() => { storageError = null; });
 }
 
@@ -65,9 +86,9 @@ function pending() {
 function settledStatus() {
   if (storageError) return;
   const count = pending();
-  if (!state.linked) setStatus("Saved on this device only");
-  else if (!configured) setStatus("Saved locally; cloud configuration required", true);
-  else if (!state.session) setStatus("Saved locally; cloud disconnected");
+  if (!state.linked) setStatus(configured ? "Not backed up to the cloud yet: tap to sign in" : "Saved on this device only", configured ? "warn" : "info");
+  else if (!configured) setStatus("Saved locally; cloud configuration required", "error");
+  else if (!state.session) setStatus("Cloud sign-in needed: tap to resume backup", "warn");
   else if (!navigator.onLine) setStatus(count ? `Offline: ${count} pending records` : "Offline: saved on this device");
   else setStatus(count ? `Saved locally: ${count} pending records` : `Synced${state.lastSynced ? ` at ${new Date(state.lastSynced).toLocaleTimeString()}` : ""}`);
 }
@@ -117,9 +138,18 @@ async function verifyCompleted(matchId) {
   }
 }
 
+async function reachable(promise) {
+  try { return await promise; } catch (cause) {
+    const error = new Error("Cloud unreachable: saved on this device, will sync when the connection returns.");
+    error.transient = true;
+    error.cause = cause;
+    throw error;
+  }
+}
+
 async function request(path, body, token, method = "POST") {
   if (!configured) throw new Error("Cloud is disabled. Check the Supabase project URL and public key in config.js.");
-  const response = await fetch(`${config.supabaseUrl.replace(/\/$/, "")}${path}`, {
+  const response = await reachable(fetch(`${config.supabaseUrl.replace(/\/$/, "")}${path}`, {
     method,
     headers: {
       apikey: config.supabaseKey,
@@ -129,8 +159,8 @@ async function request(path, body, token, method = "POST") {
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     signal: AbortSignal.timeout(30000),
     cache: "no-store"
-  });
-  const text = await response.text();
+  }));
+  const text = await reachable(response.text());
   let result;
   try { result = text ? JSON.parse(text) : {}; } catch {
     throw new Error(`Backend returned an unreadable response (HTTP ${response.status}).`);
@@ -330,7 +360,7 @@ async function signIn(form) {
   await persist();
   cloudPreview = { ...result, all: applyChanges({}, result.records) };
   if (state.linked) await sync();
-  else setStatus("Signed in; choose upload or download to link this device");
+  else setStatus("Signed in: choose upload or download to finish cloud setup", "warn");
   renderPanel();
 }
 
@@ -521,19 +551,65 @@ async function claimWriter() {
   });
 }
 
+function openPanel() {
+  renderPanel();
+  panel.showModal();
+}
+
+// The Settings screen is app-owned and re-rendered often, so the entry row is re-inserted
+// whenever its "Data" section appears. That also keeps it working in regenerated app files.
+function mountSettingsEntry() {
+  const main = document.getElementById("appMain");
+  if (!main) return;
+  const insert = () => {
+    const anchor = main.querySelector('[data-action="export-all"]');
+    if (!anchor || main.querySelector("#cloud-entry")) return;
+    const entry = document.createElement("div");
+    entry.id = "cloud-entry";
+    entry.innerHTML = `<button class="btn btn-secondary full-width" type="button">Cloud &amp; backup</button>
+      <div id="cloud-entry-status" class="settings-report-description" role="status"></div>`;
+    entry.querySelector("#cloud-entry-status").textContent = status;
+    entry.querySelector("button").addEventListener("click", openPanel);
+    anchor.before(entry);
+  };
+  new MutationObserver(insert).observe(main, { childList: true, subtree: true });
+  insert();
+}
+
 export async function connect(app) {
   adapter = app;
+  notice = document.createElement("div");
+  notice.id = "cloud-notice";
+  notice.hidden = true;
   badge = document.createElement("button");
   badge.id = "cloud-badge";
   badge.type = "button";
   badge.setAttribute("aria-label", "Open Cloud and backup");
   badge.setAttribute("aria-live", "polite");
-  document.body.append(badge);
+  const dismiss = document.createElement("button");
+  dismiss.id = "cloud-dismiss";
+  dismiss.type = "button";
+  dismiss.textContent = "\u00d7";
+  dismiss.setAttribute("aria-label", "Hide this notice");
+  // A new or different problem raises the notice again; the same one stays dismissed.
+  dismiss.onclick = () => { dismissedStatus = status; renderNotice(); };
+  notice.append(badge, dismiss);
+  document.body.append(notice);
   panel = document.createElement("dialog");
   panel.id = "cloud-panel";
   document.body.append(panel);
-  badge.onclick = () => { renderPanel(); panel.showModal(); };
+  badge.onclick = openPanel;
   setStatus(status);
+  mountSettingsEntry();
+  try {
+    await start();
+  } catch (error) {
+    fail(error);
+    throw error;
+  }
+}
+
+async function start() {
   await claimWriter();
   db = await openDb();
   db.onversionchange = () => {

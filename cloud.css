@@ -1,10 +1,17 @@
-#cloud-badge {
+#cloud-notice {
   position: fixed; right: 12px; bottom: calc(78px + env(safe-area-inset-bottom));
-  z-index: 90; max-width: min(270px, 85vw); border: 1px solid #17693e;
-  border-radius: 20px; padding: 8px 12px; background: #e8f7ed; color: #14532d;
-  font: 600 12px system-ui, sans-serif; box-shadow: 0 2px 8px #0002; cursor: pointer;
+  z-index: 90; display: flex; align-items: stretch; max-width: min(300px, 88vw);
+  border: 1px solid #b07a00; border-radius: 20px; overflow: hidden;
+  background: #fff6dd; color: #5c4100; box-shadow: 0 2px 8px #0002;
+  font: 600 12px system-ui, sans-serif;
 }
-#cloud-badge[data-error="true"] { background: #fff0ed; color: #8d2015; border-color: #b63827; }
+#cloud-notice[hidden] { display: none; }
+#cloud-notice[data-tone="error"] { background: #fff0ed; color: #8d2015; border-color: #b63827; }
+#cloud-notice button { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+#cloud-badge { padding: 8px 6px 8px 12px; text-align: left; }
+#cloud-dismiss { padding: 8px 14px 8px 8px; font-size: 18px; line-height: 1; }
+#cloud-entry { display: grid; gap: 6px; }
+#cloud-entry-status { overflow-wrap: anywhere; }
 #cloud-panel {
   width: min(620px, calc(100vw - 28px)); max-height: 85dvh; padding: 20px;
   border: 1px solid #bdd6c5; border-radius: 16px; color: #173a28; background: #fff;
@@ -28,4 +35,16 @@
 #cloud-panel #cloud-message { color: #8d2015; font-weight: 600; }
 #cloud-panel #cloud-status { font-weight: 700; }
 #cloud-panel [hidden] { display: none; }
-@media print { #cloud-badge, #cloud-panel { display: none !important; } }
+@media print { #cloud-notice, #cloud-panel { display: none !important; } }
+
+/* Layout patches for the generated app UI. They live here, not in the HTML, so they
+   survive every regenerated TennisTracker file. Live scoring and the history editor
+   render two player columns of a label plus three controls: sharing grid rows keeps
+   both players' buttons level whatever the breakpoint, text size, or wrapping. */
+.fixed-service-grid > .fixed-service-column {
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+}
+.fixed-service-grid .fixed-service-column .return-error-split { min-height: 0; }
+.fixed-service-grid .return-error-half { font-size: 1rem; }
+@media (max-width: 600px) { .fixed-service-grid .return-error-half { font-size: .72rem; } }
