@@ -1,4 +1,4 @@
-const VERSION = "b3-be2a144d5f62";
+const VERSION = "b4-8a03ba206039";
 const PREFIX = `tennis-tracker-shell-${encodeURIComponent(self.registration.scope)}:`;
 const CACHE = `${PREFIX}${VERSION}`;
 const ASSETS = [

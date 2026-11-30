@@ -23,5 +23,14 @@
     "sha256": "b9baa2496bfb21a074a11a263b1347dc6e495ca3844de42cea2ae97617761669",
     "bytes": 14656776,
     "note": "End-to-end pipeline check"
+  },
+  {
+    "build": 4,
+    "parent": 2,
+    "publishedAt": "2026-11-30T23:07:10.290Z",
+    "sha256": "565edd080c487040f6a268167040ab84b47dadebf99dc28e4ceca22bed2f2ce6",
+    "bytes": 14656741,
+    "note": "Restore of build 2",
+    "rollback": true
   }
 ]
